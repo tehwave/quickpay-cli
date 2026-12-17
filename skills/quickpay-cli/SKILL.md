@@ -1,6 +1,6 @@
 ---
 name: quickpay-cli
-description: Use when an agent needs to work with Quickpay payments, payment links, callbacks, capture, refund, cancel, authentication, or safe raw API access through the Quickpay CLI.
+description: Use when an agent itself needs to work with Quickpay payments, payment links, callbacks, capture, refund, cancel, authentication, or safe raw API access, including test payments while developing or testing an app locally. Not for writing application code that talks to Quickpay.
 license: MIT
 metadata:
   author: Peter Chr. Jorgensen
@@ -11,6 +11,21 @@ metadata:
 # Quickpay CLI
 
 Run `quickpay --version` before use. Installation and the complete human-facing command reference are documented in the project README.
+
+## Scope
+
+This CLI is for operations the agent performs itself in a terminal: inspecting
+payments, making test payments, capturing or refunding while testing an app.
+Every such operation goes through the CLI. Do not call the Quickpay API in
+another way, for example with `curl`, a one-off script, `wp eval` or `artisan
+tinker`, and never with an API key taken from an application's configuration
+(WordPress options, `.env`, `env.php` or a database).
+
+It is not a dependency for application code. Code you write or change keeps
+talking to Quickpay the way the application already does, through its SDK,
+payment plugin or HTTP client with the server's own credentials. Never make
+application code shell out to `quickpay`, and never add the CLI to an
+application's runtime or deployment.
 
 ## Credentials
 
@@ -27,6 +42,12 @@ never the remote Quickpay account. Quote names with spaces, for example
 `quickpay merchants:add "My Website"`, and preserve their capitalization.
 Only change persistent selection when the user asks for it;
 prefer `--merchant=<name>` for one command.
+
+Before the first API call, run `quickpay merchants:list --json` and find the
+merchant you need. When testing an app, that is the merchant the app uses;
+compare `shop_name` from `quickpay api GET /account --merchant=<name> --json`
+with the merchant the app shows, never by reading the app's key. If it is not
+saved, stop and ask the human to add it with `quickpay merchants:add <name>`.
 
 Use `quickpay merchants:active --check --json` to verify API access for the
 resolved credential. Add `--merchant=<name>` when working with a saved merchant,
@@ -76,6 +97,24 @@ quickpay payments:capture 884201 2500 --merchant="My Website" --yes --json
 ```
 
 For a refund or cancellation, use the same inspect → verify → explicit authorization → execute sequence. If inspection is unavailable or the state/amount is wrong, stop and report it.
+
+Test payments and test merchants follow the same rules. A general request such
+as "make a test payment" does not authorize a later capture, refund or cancel;
+ask again with the payment ID and amount.
+
+## Test payments for an app under development
+
+1. Find the app's merchant as described under Credentials.
+2. `quickpay payments:create <order-id> --merchant=<name> --json` after the user
+   authorized creating it.
+3. `quickpay payments:link <id> <amount> --merchant=<name> --json` and give the
+   human the link. The human pays in Quickpay's payment window with a Quickpay
+   test card; do not enter card details yourself. Authorizing a card through
+   the API fails when the merchant's fraud filter requires 3-D Secure, so the
+   payment window is the way to pay.
+4. `quickpay payments:get <id> --merchant=<name> --json` to confirm it is
+   accepted and in test mode.
+5. Capture, refund or cancel only as described under Safety workflow.
 
 ## Commands
 
